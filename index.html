@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10121a">
+<title>AI Model Radar · 中美模型雷达</title>
+<meta name="description" content="实时跟踪中美主流 AI 模型的发布、API 价格与能力。">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar">
+<a class="brand" href="#home"><span class="logo"><i></i><i></i><i></i><b></b></span><span>MODEL<span class="accent">RADAR</span><small>中美模型雷达</small></span></a>
+<div class="nav-title">工作台</div>
+<nav id="nav"><button data-tab="latest" class="nav active"><span>◉</span> 最新动态</button><button data-tab="all" class="nav"><span>▦</span> 模型目录</button><button data-tab="saved" class="nav"><span>☆</span> 我的关注 <b id="savedCount"></b></button><button data-tab="compare" class="nav"><span>⇄</span> 模型对比 <b id="compareCount"></b></button><button data-tab="sources" class="nav"><span>⌘</span> 官方来源</button></nav>
+<div class="nav-title provider-title">重点厂商</div><div id="providerNav"></div>
+<div class="sidebar-footer"><span class="indicator"></span><span>Models.dev · OpenRouter<br><small>无需 API Key</small></span></div>
+</aside>
+<main>
+<header class="topbar"><button id="mobileMenu" class="ghost menu" aria-label="打开导航">☰</button><div class="crumb">AI Intelligence <span>/</span> <strong id="crumb">最新动态</strong></div><div class="top-actions"><span id="connection" class="status" role="status">正在读取数据</span><button class="outline" id="refresh">⟳ <span>立即刷新</span></button></div></header>
+<section class="intro" id="home">
+<div><div class="eyebrow"><span class="pulse"></span> MODEL INTELLIGENCE</div><h1 id="pageTitle">掌握 AI 的<span class="gradient">最新进展。</span></h1><p id="subtitle">聚焦中美头部 AI 厂商，跟踪模型发布、能力变化与 API 成本。</p></div>
+<div class="radar-art" aria-hidden="true"><div class="radar-circle c1"></div><div class="radar-circle c2"></div><div class="radar-circle c3"></div><div class="radar-circle c4"></div><div class="beam"></div><div class="cross"></div><i></i><b></b><em></em></div>
+</section>
+<section id="metrics" class="metrics">
+<div class="metric"><div class="m-label">追踪模型 <span>▦</span></div><strong id="total">—</strong><small>中美模型发布目录</small></div>
+<div class="metric"><div class="m-label">近 7 天发布 <span>↗</span></div><strong id="week">—</strong><small class="green">按模型实际发布日期</small></div>
+<div class="metric"><div class="m-label">中国模型 <span class="flag">🇨🇳</span></div><strong id="cn">—</strong><small>按模型厂商归属</small></div>
+<div class="metric"><div class="m-label">美国模型 <span class="flag">🇺🇸</span></div><strong id="us">—</strong><small>按模型厂商归属</small></div>
+</section>
+<section id="mainView">
+<div class="section-head"><div><h2 id="listTitle">最新发布</h2><p id="listSubtitle">按模型实际发布日期排序 · 价格以美元 / 百万 tokens 计</p></div><span class="timestamp" id="updated">尚未同步</span></div>
+<div id="alerts" hidden></div>
+<div class="filters" id="filters">
+<div class="seg" id="region"><button data-region="all" class="selected">全部</button><button data-region="CN">🇨🇳 中国</button><button data-region="US">🇺🇸 美国</button></div>
+<select id="providerFilter" aria-label="厂商筛选"><option value="all">所有厂商</option></select>
+<select id="timeFilter" aria-label="时间范围"><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="all">全部时间</option></select>
+<select id="sort" aria-label="排序"><option value="newest">最新发布</option><option value="price">输入价格最低</option><option value="context">上下文最大</option></select>
+<label class="search"><span>⌕</span><input id="search" placeholder="搜索模型..." aria-label="搜索模型"></label>
+</div>
+<div class="result-line"><span id="results" aria-live="polite">正在加载模型...</span><label><input id="variants" type="checkbox"> 显示免费 / Batch 等变体</label></div>
+<div class="table-wrap"><table><thead><tr><th>模型 / 厂商</th><th>发布日期</th><th>上下文</th><th>输入 <small>$/M</small></th><th>输出 <small>$/M</small></th><th>能力</th><th>操作</th></tr></thead><tbody id="models"></tbody></table><div id="empty" class="empty" hidden></div></div>
+<div class="pager"><span id="pageInfo"></span><div><button id="prev" class="outline">上一页</button><button id="next" class="outline">下一页</button></div></div>
+<p class="note">发布日期优先采用已核实的厂商公告，其余来自 Models.dev 的 release_date（社区维护）；未查到日期显示「待核实」，不使用 OpenRouter 上架时间。API 价格来自 OpenRouter，未收录的模型显示「仅发布资料」，价格暂缺。</p>
+</section>
+<section id="sourceView" hidden><div class="section-head"><div><h2>官方发布渠道</h2><p>直接访问厂商公告或模型文档，核实正式发布时间和能力。</p></div></div><div id="sourceGrid" class="sources"></div></section>
+<section id="compareView" hidden><div class="section-head"><div><h2>横向对比</h2><p>从模型目录添加最多 4 个模型，比较价格、上下文及支持的能力。</p></div><button class="outline" id="clearCompare">清空</button></div><div id="compareGrid"></div></section>
+<footer>MODEL RADAR <span>·</span> 发布日期来自 <a href="https://models.dev/" target="_blank" rel="noopener noreferrer">Models.dev</a> · API 价格来自 <a href="https://openrouter.ai/models" target="_blank" rel="noopener noreferrer">OpenRouter</a> <span>·</span> 页面开启时每 3 分钟自动刷新</footer>
+</main>
+</div>
+<dialog id="detail"><div class="dialog-head"><div id="detailTitle"></div><button class="icon-btn" id="closeDetail" aria-label="关闭">✕</button></div><div id="detailBody"></div></dialog>
+<script src="app.js" defer></script>
+</body></html>
