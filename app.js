@@ -16,6 +16,7 @@ const providers=[
 ['stepfun','StepFun','CN','ST','#95d6ca','#27413f','https://www.stepfun.com/'],
 ['xiaomi','Xiaomi','CN','Mi','#ffbf88','#4a3227','https://mimo.xiaomi.com/'],
 ['inclusionai','Ant Group · InclusionAI','CN','I','#93c4ff','#2a3c59','https://github.com/inclusionAI'],
+['openbmb','OpenBMB · MiniCPM','CN','CP','#d3e9bc','#2a4236','https://github.com/OpenBMB/MiniCPM-o'],
 ['microsoft','Microsoft','US','MS','#b0c9ff','#2e3d5a','https://www.microsoft.com/en-us/research/blog/'],
 ['amazon','Amazon','US','AZ','#ffd2a4','#473a2b','https://aws.amazon.com/blogs/machine-learning/'],
 ['nvidia','NVIDIA','US','N','#c9e698','#35462b','https://blogs.nvidia.com/']
@@ -28,7 +29,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const read=(key,def)=>{try{return JSON.parse(localStorage.getItem(key))??def}catch{return def}};
 const write=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}};
 const storageKey='radar-snapshot-v1';
-let data=[],routerData=[],canonical={},releaseAliases={},fallbackDates={},officialDates={},releaseAt=null,routerAt=null,releaseLive=false,routerLive=false,fetchedAt=null,tab='latest',region='all',provider='all',page=1,loading=false,status='正在读取数据',saved=new Set(read('radar-saved',[])),compared=new Set(read('radar-compare',[])),changes=[],isLive=false;
+let data=[],routerData=[],canonical={},releaseAliases={},fallbackDates={},officialDates={},manualModels={},newsNotes={},releaseAt=null,routerAt=null,releaseLive=false,routerLive=false,fetchedAt=null,tab='latest',region='all',provider='all',page=1,loading=false,status='正在读取数据',saved=new Set(read('radar-saved',[])),compared=new Set(read('radar-compare',[])),changes=[],isLive=false;
 const size=12;
 const fmtDate=(d)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(d).replaceAll('/','-');
 const fmtTime=(d)=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
@@ -46,25 +47,31 @@ const price=(m,k)=>{const n=numPrice(m,k);return !Number.isFinite(n)?'—':n===0
 const ctx=m=>Number(m.context_length)>0?(m.context_length>=1e6?(m.context_length/1e6).toFixed(1).replace(/\.0$/,'')+'M':Math.round(m.context_length/1000)+'K'):'—';
 const mark=p=>'<span class="mark" style="--mark:'+p.color+';--markbg:'+p.bg+'">'+esc(p.initial)+'</span>';
 const modelName=m=>String(m.name||m.id).replace(/^[^:]+:\s*/,'');
-const modelUrl=m=>m.sourceOnly?'https://models.dev/':'https://openrouter.ai/'+m.id.split('/').map(encodeURIComponent).join('/');
+const modelUrl=m=>m.sourceOnly?(m.releaseSource||'https://models.dev/'):'https://openrouter.ai/'+m.id.split('/').map(encodeURIComponent).join('/');
 const flags=p=>p.region==='CN'?'🇨🇳':'🇺🇸';
 function tags(m){const sp=m.supported_parameters||[], input=m.architecture?.input_modalities||[];return [sp.includes('reasoning')||sp.includes('include_reasoning')?'推理':null,sp.includes('tools')?'工具':null,input.includes('image')?'视觉':null,input.includes('audio')?'音频':null].filter(Boolean)}
 function norm(items){return items.filter(m=>m&&typeof m.id==='string'&&getProvider(m)).map(m=>({id:m.id,name:m.name,context_length:m.context_length,pricing:m.pricing,architecture:m.architecture,supported_parameters:m.supported_parameters,description:m.description}));}
 function rebuildData(){
  const canonByKey=new Map(Object.entries(canonical).map(([k,v])=>[canonicalKey(k),{id:k,...v}]));
+ for(const [id,m] of Object.entries(manualModels)){const key=canonicalKey(id);if(!canonByKey.has(key))canonByKey.set(key,{id,...m});}
+ const officialByKey=new Map(Object.entries(officialDates).map(([k,v])=>[canonicalKey(k),v]));
+ const noteByKey=new Map(Object.entries(newsNotes).map(([k,v])=>[canonicalKey(k),v]));
+ const officialFor=id=>officialDates[id]||officialByKey.get(canonicalKey(id));
+ const addNews=(id,description)=>[description,noteByKey.get(canonicalKey(id))].filter(Boolean).join('\n\n');
  const matched=new Set();
  data=routerData.map(m=>{
   const plain=plainId(m.id), alias=releaseAliases[m.id]||releaseAliases[plain]||plain;
   const cm=canonical[alias]||canonByKey.get(canonicalKey(alias)); 
   if(cm)matched.add(canonicalKey(cm.id||alias));
-  const override=officialDates[m.id]||officialDates[plain];
+  const override=officialFor(m.id)||officialFor(plain)||officialFor(alias);
   const date=override?.[0]||cm?.release_date||fallbackDates[m.id]||fallbackDates[plain];
-  return {...m,releaseDate:validDate(date)?date:null,releaseSource:override?.[1]||'https://models.dev/',releaseLabel:override?'官方发布':'Models.dev'};
+  return {...m,description:addNews(plain,m.description||cm?.description),releaseDate:validDate(date)?date:null,releaseSource:override?.[1]||'https://models.dev/',releaseLabel:override?'官方发布':'Models.dev'};
  });
  const ids=new Set(data.map(m=>m.id));
- for(const [id,m] of Object.entries(canonical)){
-  if(!getProvider({id})||matched.has(canonicalKey(id))||ids.has(id)||!validDate(m.release_date))continue;
-  data.push({id,name:m.name,sourceOnly:true,releaseDate:m.release_date,releaseSource:'https://models.dev/',releaseLabel:'Models.dev',context_length:m.limit?.context,pricing:null,architecture:{input_modalities:m.modalities?.input||[]},supported_parameters:[...(m.reasoning?['reasoning']:[]),...(m.tool_call?['tools']:[])],description:m.description||''});
+ for(const [key,m] of canonByKey){
+  const id=m.id, override=officialFor(id), date=override?.[0]||m.release_date;
+  if(!getProvider({id})||matched.has(key)||ids.has(id)||!validDate(date))continue;
+  data.push({id,name:m.name,sourceOnly:true,releaseDate:date,releaseSource:override?.[1]||'https://models.dev/',releaseLabel:override?'官方发布':'Models.dev',context_length:m.limit?.context,pricing:null,architecture:{input_modalities:m.modalities?.input||[]},supported_parameters:[...(m.reasoning?['reasoning']:[]),...(m.tool_call?['tools']:[])],description:addNews(id,m.description||'')});
  }
  fetchedAt=releaseAt||routerAt;isLive=releaseLive&&routerLive;render();
 }
@@ -110,7 +117,7 @@ function switchTab(next,chosenProvider='all'){
  const names={latest:'最新动态',all:'模型目录',saved:'我的关注',compare:'模型对比',sources:'官方来源'};
  $('crumb').textContent=names[tab];$('listTitle').textContent=tab==='latest'?'最新发布':tab==='saved'?'关注的模型':provider==='all'?'模型目录':providerMap[provider].name+' 模型';$('mainView').hidden=['compare','sources'].includes(tab);$('sourceView').hidden=tab!=='sources';$('compareView').hidden=tab!=='compare';if(tab==='sources')renderSources();render();scrollTo({top:0,behavior:'smooth'});
 }
-function showDetail(m){const p=getProvider(m);$('detailTitle').innerHTML='<h2>'+esc(modelName(m))+'</h2><small>'+esc(m.id)+' · '+flags(p)+' '+esc(p.name)+'</small>';$('detailBody').innerHTML='<p>模型发布日期：<b>'+dateHTML(m)+'</b></p><p class="detail-content">'+esc(m.description||'目录未提供模型说明。')+'</p><div class="tags">'+tags(m).map(s=>'<span class="tag">'+s+'</span>').join('')+'</div><p>上下文：<b>'+ctx(m)+'</b> · 输入 <b>'+price(m,'prompt')+'</b> · 输出 <b>'+price(m,'completion')+'</b> / M tokens</p><div class="detail-links"><a href="'+modelUrl(m)+'" target="_blank" rel="noopener noreferrer">'+ (m.sourceOnly?'Models.dev 发布资料':'OpenRouter 模型详情')+'</a><a href="'+p.url+'" target="_blank" rel="noopener noreferrer">厂商官方来源</a></div>';$('detail').showModal();}
+function showDetail(m){const p=getProvider(m);$('detailTitle').innerHTML='<h2>'+esc(modelName(m))+'</h2><small>'+esc(m.id)+' · '+flags(p)+' '+esc(p.name)+'</small>';$('detailBody').innerHTML='<p>模型发布日期：<b>'+dateHTML(m)+'</b></p><p class="detail-content">'+esc(m.description||'目录未提供模型说明。')+'</p><div class="tags">'+tags(m).map(s=>'<span class="tag">'+s+'</span>').join('')+'</div><p>上下文：<b>'+ctx(m)+'</b> · 输入 <b>'+price(m,'prompt')+'</b> · 输出 <b>'+price(m,'completion')+'</b> / M tokens</p><div class="detail-links"><a href="'+modelUrl(m)+'" target="_blank" rel="noopener noreferrer">'+ (m.sourceOnly?(m.releaseLabel==='官方发布'?'官方发布资料':'Models.dev 发布资料'):'OpenRouter 模型详情')+'</a><a href="'+p.url+'" target="_blank" rel="noopener noreferrer">厂商官方来源</a></div>';$('detail').showModal();}
 $('providerFilter').innerHTML+=[...providers].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+p.key+'">'+flags(p)+' '+esc(p.name)+'</option>').join('');
 $('refresh').addEventListener('click',refresh);$('mobileMenu').onclick=()=>document.querySelector('.sidebar').classList.toggle('open');$('nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)switchTab(b.dataset.tab);};$('providerNav').onclick=e=>{const b=e.target.closest('[data-provider]');if(b)switchTab('all',b.dataset.provider);};
 $('region').onclick=e=>{const b=e.target.closest('[data-region]');if(!b)return;region=b.dataset.region;document.querySelectorAll('#region button').forEach(el=>el.classList.toggle('selected',el===b));page=1;renderList();};
@@ -120,7 +127,7 @@ $('closeDetail').onclick=()=>$('detail').close();$('detail').addEventListener('c
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const id=b.dataset.id;if(b.dataset.action==='detail'){const m=data.find(m=>m.id===id);if(m)showDetail(m)}else if(b.dataset.action==='save'){saved.has(id)?saved.delete(id):saved.add(id);write('radar-saved',[...saved]);render()}else if(b.dataset.action==='compare'){if(compared.has(id))compared.delete(id);else if(compared.size<4)compared.add(id);else{alert('最多同时对比 4 个模型，请先移除一个。');return;}write('radar-compare',[...compared]);render()}});
 $('clearCompare').onclick=()=>{compared.clear();write('radar-compare',[]);render()};
 async function init(){
- try{const meta=await fetchJSON('releases.json');canonical=meta.canonical||{};releaseAliases=meta.aliases||{};fallbackDates=meta.dates||{};officialDates=meta.official||{};}catch{}
+ try{const meta=await fetchJSON('releases.json');canonical=meta.canonical||{};releaseAliases=meta.aliases||{};fallbackDates=meta.dates||{};officialDates=meta.official||{};manualModels=meta.manual||{};newsNotes=meta.newsNotes||{};}catch{}
  const dateCache=read('radar-releases-v2',null);if(dateCache?.data){canonical=dateCache.data;releaseAt=new Date(dateCache.fetchedAt);}
  const local=read(storageKey,null);if(local?.data?.length){routerData=norm(local.data);routerAt=new Date(local.fetchedAt)}else{try{const snap=await fetchJSON('snapshot.json');routerData=norm(snap.data);routerAt=new Date(snap.fetchedAt)}catch{}}
  if(!releaseAt)releaseAt=routerAt;rebuildData();await refresh();setInterval(()=>{if(document.visibilityState==='visible')refresh()},180000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(!fetchedAt||Date.now()-fetchedAt.getTime()>180000))refresh()})
